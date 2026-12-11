@@ -10,11 +10,18 @@ public class Disparador : MonoBehaviour
     [Header("Referencias")]
     [FormerlySerializedAs("muzzlePosition")]
     [SerializeField] private Transform muzzlePoint;
+    [Tooltip("Opcional: si se deja vacío, se busca automáticamente en la escena al disparar a la Campana.")]
+    [SerializeField] private ColumnTargetSpawner columnTargetSpawner;
 
     [Header("Disparo")]
     [SerializeField] private float range = 100f;
     [SerializeField] private float fireCooldown = 0.2f;
     [SerializeField] private LayerMask hitLayers = ~0;
+
+    
+    [SerializeField] private AudioSource shotSFX;
+    [SerializeField] private AudioSource pickSFX;
+    
 
     [Header("Dibujar Raycast (Debug)")]
     [SerializeField] private bool drawRaycast = true;
@@ -77,6 +84,8 @@ public class Disparador : MonoBehaviour
         {
             transform.localScale = _originalScale * grabbedScaleMultiplier;
         }
+        
+        PickSFX();
     }
 
     private void OnSelectExited(SelectExitEventArgs args)
@@ -135,6 +144,7 @@ public class Disparador : MonoBehaviour
         Vector3 end = start + direction * range;
 
         SpawnMuzzleFlash(fireOrigin);
+        ShotSFX();
 
         if (Physics.Raycast(start, direction, out RaycastHit hit, range, hitLayers, QueryTriggerInteraction.Collide))
         {
@@ -145,6 +155,19 @@ public class Disparador : MonoBehaviour
 
                 if (hit.collider.GetComponentInParent<IHittable>() is IHittable hittable)
                     hittable.OnHit();
+
+                Target target = hit.collider.GetComponentInParent<Target>();
+                if (target != null)
+                    target.Hit(hit.point);
+
+                if (hit.collider.CompareTag("Campana"))
+                {
+                    if (columnTargetSpawner == null)
+                        columnTargetSpawner = FindFirstObjectByType<ColumnTargetSpawner>();
+
+                    if (columnTargetSpawner != null)
+                        columnTargetSpawner.InitGame(hit.collider.gameObject);
+                }
 
                 OnShotHit?.Invoke(hit);
             }
@@ -259,5 +282,15 @@ public class Disparador : MonoBehaviour
         _rayMaterial.SetColor("_BaseColor", rayColor);
         _rayMaterial.SetColor("_Color", rayColor);
         return _rayMaterial;
+    }
+
+    private void ShotSFX()
+    {
+        shotSFX.Play(0);
+    }
+
+    private void PickSFX()
+    {
+        pickSFX.Play(0);
     }
 }
