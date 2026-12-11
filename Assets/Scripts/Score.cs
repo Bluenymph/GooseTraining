@@ -5,6 +5,7 @@ using UnityEngine;
 public class Score : MonoBehaviour
 {
     private int score;
+    private int _score;
     [SerializeField] private TMP_Text scoreText;
 
     private HashSet<Target> targets = new HashSet<Target>();
@@ -46,8 +47,7 @@ public class Score : MonoBehaviour
     {
         foreach (Target target in targets)
         {
-            if (target != null)
-                target.OnTargetHitted -= AddPoints;
+            target.OnTargetHitted -= AddPoints;
         }
     }
 }

@@ -35,8 +35,9 @@ public class ColumnTargetSpawner : MonoBehaviour
     private bool _playing = false;
     private List<GameObject> _pool = new List<GameObject>();
     private float _nextQuarterTime;
-    
-    
+
+    [SerializeField] private Score scoreManager;
+
     private void Start()
     {
         if (!diana1 || !diana2 || !diana3 || !bufon) return;
@@ -52,6 +53,7 @@ public class ColumnTargetSpawner : MonoBehaviour
     public void InitGame(GameObject campana)
     {
         StartSpawning();
+        scoreManager.ResetScore();
         _campanaReference = campana;
         _campanaReference.GetComponent<BoxCollider>().enabled = false;
         _playing = true;
@@ -140,6 +142,10 @@ public class ColumnTargetSpawner : MonoBehaviour
         {
             GameObject obj = Instantiate(prefab, transform);
             obj.SetActive(false);
+
+            Target target = obj.GetComponent<Target>();
+            scoreManager.RegisterTarget(target);
+
             pool.Add(obj);
         }
 
