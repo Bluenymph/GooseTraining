@@ -39,10 +39,9 @@ public class Disparador : MonoBehaviour
     [Header("Escala al agarrar")]
     [SerializeField] private bool scaleOnGrab = true;
     [SerializeField] private float grabbedScaleMultiplier = 0.6f;
-
-    /// <summary>
-    /// Se lanza cada vez que el disparo golpea un collider (útil para conectar Target, Campana, etc.).
-    /// </summary>
+    
+    
+    // Se lanza cada vez que el disparo golpea un collider (para conectar Target, Campana, etc.).
     public event Action<RaycastHit> OnShotHit;
 
     private float _nextFireTime;
@@ -77,6 +76,7 @@ public class Disparador : MonoBehaviour
         }
     }
 
+    // Escalar la escopeta al cogerla
     private void OnSelectEntered(SelectEnterEventArgs args)
     {
         _isGrabbed = true;
@@ -85,9 +85,10 @@ public class Disparador : MonoBehaviour
             transform.localScale = _originalScale * grabbedScaleMultiplier;
         }
         
-        PickSFX();
+        PickSfx();
     }
 
+    // Devolver la escopeta a su tamaño original al soltarla
     private void OnSelectExited(SelectExitEventArgs args)
     {
         _isGrabbed = false;
@@ -97,6 +98,7 @@ public class Disparador : MonoBehaviour
         }
     }
 
+    // Escalar la escopeta al cogerla en la mano (para que no sea gigante)
     private void LateUpdate()
     {
         if (!scaleOnGrab || _grabInteractable == null)
@@ -107,6 +109,7 @@ public class Disparador : MonoBehaviour
             transform.localScale = targetScale;
     }
 
+    // Agarrar la escopeta y "activar" el disparo
     public void OnGrabbableActivated(XRGrabInteractable grabbed)
     {
         Transform origin = muzzlePoint;
@@ -125,6 +128,7 @@ public class Disparador : MonoBehaviour
         OnGrabbableActivated(args.interactableObject as XRGrabInteractable);
     }
 
+    // Disparar la escopeta
     public void Fire(Transform origin = null, Transform ignoredRoot = null)
     {
         if (Time.time < _nextFireTime)
@@ -144,7 +148,7 @@ public class Disparador : MonoBehaviour
         Vector3 end = start + direction * range;
 
         SpawnMuzzleFlash(fireOrigin);
-        ShotSFX();
+        ShotSfx();
 
         if (Physics.Raycast(start, direction, out RaycastHit hit, range, hitLayers, QueryTriggerInteraction.Collide))
         {
@@ -177,6 +181,7 @@ public class Disparador : MonoBehaviour
             DrawShotRay(start, end);
     }
 
+    // Dibujar el raycast (para verlo dentro del juego)
     private void DrawShotRay(Vector3 start, Vector3 end)
     {
         Debug.DrawLine(start, end, rayColor, rayDuration);
@@ -198,6 +203,7 @@ public class Disparador : MonoBehaviour
         Destroy(lineObj, rayDuration);
     }
 
+    // Efectos del fogonazo - Spawn
     private void SpawnMuzzleFlash(Transform origin)
     {
         GameObject flashObj = new GameObject("MuzzleFlash_FX");
@@ -236,6 +242,7 @@ public class Disparador : MonoBehaviour
         StartCoroutine(FadeAndDestroyFlash(pointLight, flashObj, flashDuration));
     }
 
+    // Efectos del fogonazo - Destroy
     private IEnumerator FadeAndDestroyFlash(Light pointLight, GameObject targetObj, float duration)
     {
         float elapsed = 0f;
@@ -255,6 +262,7 @@ public class Disparador : MonoBehaviour
         Destroy(targetObj, 0.18f);
     }
 
+    // Material para los efectos visuales de fogonazo
     private Material GetFlashMaterial()
     {
         if (_flashMaterial != null)
@@ -270,6 +278,7 @@ public class Disparador : MonoBehaviour
         return _flashMaterial;
     }
 
+    // Material para el raycast (para verlo dentro del juego)
     private Material GetRayMaterial()
     {
         if (_rayMaterial != null)
@@ -284,12 +293,13 @@ public class Disparador : MonoBehaviour
         return _rayMaterial;
     }
 
-    private void ShotSFX()
+    // Funciones para reproducir el sonido de disparo y el sonido de agarre.
+    private void ShotSfx()
     {
         shotSFX.Play(0);
     }
 
-    private void PickSFX()
+    private void PickSfx()
     {
         pickSFX.Play(0);
     }
