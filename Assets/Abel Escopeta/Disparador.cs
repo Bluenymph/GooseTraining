@@ -1,5 +1,5 @@
+using System;
 using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Serialization;
 using UnityEngine.XR.Interaction.Toolkit;
@@ -11,41 +11,93 @@ public class Disparador : MonoBehaviour
     [FormerlySerializedAs("muzzlePosition")]
     [SerializeField] private Transform muzzlePoint;
 
-    [Tooltip("Opcional: asigna un ParticleSystem propio para el fogonazo. Si se deja vacío, se genera uno automático en el MuzzlePoint.")]
-    [SerializeField] private ParticleSystem muzzleFlashParticles;
-
-    [Header("Configuración del Raycast")]
+    [Header("Disparo")]
     [SerializeField] private float range = 100f;
-    [SerializeField] private int pelletCount = 1;
-    [SerializeField] private float spreadAngle = 3.5f;
-    [SerializeField] private LayerMask hitLayers = ~0;
     [SerializeField] private float fireCooldown = 0.2f;
+    [SerializeField] private LayerMask hitLayers = ~0;
 
-    [Header("Fogonazo automático")]
+    [Header("Dibujar Raycast (Debug)")]
+    [SerializeField] private bool drawRaycast = true;
+    [SerializeField] private Color rayColor = Color.red;
+    [SerializeField] private float rayDuration = 0.25f;
+    [SerializeField] private float rayWidth = 0.015f;
+
+    [Header("Fogonazo")]
     [SerializeField] private Color flashColor = new Color(1f, 0.65f, 0.15f, 1f);
-    [SerializeField] private float flashLightIntensity = 8f;
-    [SerializeField] private float flashLightRange = 4f;
-    [SerializeField] private float flashDuration = 0.06f;
+    [SerializeField] private float flashParticleSize = 0.28f;
+    [SerializeField] private float flashLightIntensity = 12f;
+    [SerializeField] private float flashLightRange = 6f;
+    [SerializeField] private float flashDuration = 0.08f;
+
+    [Header("Escala al agarrar")]
+    [SerializeField] private bool scaleOnGrab = true;
+    [SerializeField] private float grabbedScaleMultiplier = 0.6f;
+
+    /// <summary>
+    /// Se lanza cada vez que el disparo golpea un collider (útil para conectar Target, Campana, etc.).
+    /// </summary>
+    public event Action<RaycastHit> OnShotHit;
 
     private float _nextFireTime;
-    private Material _defaultFlashMaterial;
+    private Material _flashMaterial;
+    private Material _rayMaterial;
     private XRGrabInteractable _grabInteractable;
+    private Vector3 _originalScale;
+    private bool _isGrabbed;
+
+    private void Awake()
+    {
+        _originalScale = transform.localScale;
+    }
 
     private void OnEnable()
     {
         if (TryGetComponent(out _grabInteractable))
+        {
             _grabInteractable.activated.AddListener(OnActivated);
+            _grabInteractable.selectEntered.AddListener(OnSelectEntered);
+            _grabInteractable.selectExited.AddListener(OnSelectExited);
+        }
     }
 
     private void OnDisable()
     {
         if (_grabInteractable != null)
+        {
             _grabInteractable.activated.RemoveListener(OnActivated);
+            _grabInteractable.selectEntered.RemoveListener(OnSelectEntered);
+            _grabInteractable.selectExited.RemoveListener(OnSelectExited);
+        }
     }
 
-    /// <summary>
-    /// Suscribir al evento Activated del XRGrabInteractable pasando la propia escopeta.
-    /// </summary>
+    private void OnSelectEntered(SelectEnterEventArgs args)
+    {
+        _isGrabbed = true;
+        if (scaleOnGrab)
+        {
+            transform.localScale = _originalScale * grabbedScaleMultiplier;
+        }
+    }
+
+    private void OnSelectExited(SelectExitEventArgs args)
+    {
+        _isGrabbed = false;
+        if (scaleOnGrab)
+        {
+            transform.localScale = _originalScale;
+        }
+    }
+
+    private void LateUpdate()
+    {
+        if (!scaleOnGrab || _grabInteractable == null)
+            return;
+
+        Vector3 targetScale = _isGrabbed ? _originalScale * grabbedScaleMultiplier : _originalScale;
+        if (transform.localScale != targetScale)
+            transform.localScale = targetScale;
+    }
+
     public void OnGrabbableActivated(XRGrabInteractable grabbed)
     {
         Transform origin = muzzlePoint;
@@ -59,18 +111,11 @@ public class Disparador : MonoBehaviour
         Fire(origin, ignoredRoot);
     }
 
-    /// <summary>
-    /// Sobrecarga alternativa para suscribir directamente a XRGrabInteractable.activated.
-    /// </summary>
     public void OnActivated(ActivateEventArgs args)
     {
-        var interactable = args.interactableObject as XRGrabInteractable;
-        OnGrabbableActivated(interactable);
+        OnGrabbableActivated(args.interactableObject as XRGrabInteractable);
     }
 
-    /// <summary>
-    /// Ejecuta el disparo por raycast y muestra el fogonazo desde el MuzzlePoint.
-    /// </summary>
     public void Fire(Transform origin = null, Transform ignoredRoot = null)
     {
         if (Time.time < _nextFireTime)
@@ -81,62 +126,59 @@ public class Disparador : MonoBehaviour
         Transform fireOrigin = origin != null ? origin : muzzlePoint;
         if (fireOrigin == null)
         {
-            Debug.LogWarning("[Disparador] No se ha asignado MuzzlePoint.");
+            Debug.LogWarning("[Disparador] Falta asignar MuzzlePoint.");
             return;
         }
 
+        Vector3 start = fireOrigin.position;
+        Vector3 direction = fireOrigin.forward;
+        Vector3 end = start + direction * range;
+
         SpawnMuzzleFlash(fireOrigin);
 
-        var hitTargets = new HashSet<IHittable>();
-        int count = Mathf.Max(1, pelletCount);
-
-        for (int i = 0; i < count; i++)
+        if (Physics.Raycast(start, direction, out RaycastHit hit, range, hitLayers, QueryTriggerInteraction.Collide))
         {
-            Vector3 direction = GetSpreadDirection(fireOrigin.forward, spreadAngle);
-
-            if (Physics.Raycast(fireOrigin.position, direction, out RaycastHit hit, range, hitLayers, QueryTriggerInteraction.Collide))
+            bool hitSelf = ignoredRoot != null && hit.transform.IsChildOf(ignoredRoot);
+            if (!hitSelf)
             {
-                if (ignoredRoot != null && hit.transform.IsChildOf(ignoredRoot))
-                    continue;
+                end = hit.point;
 
-                var hittable = hit.collider.GetComponentInParent<IHittable>();
-                if (hittable != null && hitTargets.Add(hittable))
-                {
+                if (hit.collider.GetComponentInParent<IHittable>() is IHittable hittable)
                     hittable.OnHit();
-                }
+
+                OnShotHit?.Invoke(hit);
             }
         }
+
+        if (drawRaycast)
+            DrawShotRay(start, end);
     }
 
-    private Vector3 GetSpreadDirection(Vector3 forward, float angleDegrees)
+    private void DrawShotRay(Vector3 start, Vector3 end)
     {
-        if (angleDegrees <= 0f)
-            return forward;
+        Debug.DrawLine(start, end, rayColor, rayDuration);
 
-        Vector2 randomOffset = Random.insideUnitCircle * Mathf.Tan(angleDegrees * Mathf.Deg2Rad);
-        Vector3 right = Vector3.Cross(forward, Vector3.up);
-        if (right.sqrMagnitude < 0.001f)
-            right = Vector3.Cross(forward, Vector3.right);
-        right.Normalize();
-        Vector3 up = Vector3.Cross(right, forward).normalized;
+        GameObject lineObj = new GameObject("ShotRay_Debug");
+        LineRenderer lr = lineObj.AddComponent<LineRenderer>();
+        lr.positionCount = 2;
+        lr.SetPosition(0, start);
+        lr.SetPosition(1, end);
+        lr.startWidth = rayWidth;
+        lr.endWidth = rayWidth;
+        lr.useWorldSpace = true;
+        lr.material = GetRayMaterial();
+        lr.startColor = rayColor;
+        lr.endColor = rayColor;
+        lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        lr.receiveShadows = false;
 
-        return (forward + right * randomOffset.x + up * randomOffset.y).normalized;
+        Destroy(lineObj, rayDuration);
     }
 
     private void SpawnMuzzleFlash(Transform origin)
     {
-        if (muzzleFlashParticles != null)
-        {
-            muzzleFlashParticles.transform.SetPositionAndRotation(origin.position, origin.rotation);
-            muzzleFlashParticles.Play(true);
-            StartCoroutine(SpawnFlashLightCoroutine(origin));
-            return;
-        }
-
-        // Fogonazo automático (luz + ráfaga de partículas) en el MuzzlePoint
         GameObject flashObj = new GameObject("MuzzleFlash_FX");
         flashObj.transform.SetPositionAndRotation(origin.position, origin.rotation);
-        flashObj.transform.SetParent(origin, true);
 
         Light pointLight = flashObj.AddComponent<Light>();
         pointLight.type = LightType.Point;
@@ -146,43 +188,29 @@ public class Disparador : MonoBehaviour
 
         ParticleSystem ps = flashObj.AddComponent<ParticleSystem>();
         var main = ps.main;
-        main.duration = 0.08f;
+        main.playOnAwake = false;
+        main.duration = 0.12f;
         main.loop = false;
-        main.startLifetime = new ParticleSystem.MinMaxCurve(0.04f, 0.09f);
-        main.startSpeed = new ParticleSystem.MinMaxCurve(1.5f, 4.5f);
-        main.startSize = new ParticleSystem.MinMaxCurve(0.04f, 0.12f);
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.08f, 0.16f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(2.5f, 6f);
+        main.startSize = new ParticleSystem.MinMaxCurve(flashParticleSize * 0.65f, flashParticleSize * 1.25f);
         main.startColor = flashColor;
-        main.simulationSpace = ParticleSystemSimulationSpace.Local;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
 
         var emission = ps.emission;
         emission.rateOverTime = 0f;
-        emission.SetBursts(new[] { new ParticleSystem.Burst(0f, 12) });
+        emission.SetBursts(new[] { new ParticleSystem.Burst(0f, 20) });
 
         var shape = ps.shape;
         shape.shapeType = ParticleSystemShapeType.Cone;
-        shape.angle = 22f;
-        shape.radius = 0.01f;
+        shape.angle = 25f;
+        shape.radius = 0.03f;
 
         var renderer = ps.GetComponent<ParticleSystemRenderer>();
-        renderer.material = GetDefaultFlashMaterial();
+        renderer.material = GetFlashMaterial();
 
         ps.Play();
         StartCoroutine(FadeAndDestroyFlash(pointLight, flashObj, flashDuration));
-    }
-
-    private IEnumerator SpawnFlashLightCoroutine(Transform origin)
-    {
-        GameObject lightObj = new GameObject("MuzzleFlash_Light");
-        lightObj.transform.SetPositionAndRotation(origin.position, origin.rotation);
-        lightObj.transform.SetParent(origin, true);
-
-        Light pointLight = lightObj.AddComponent<Light>();
-        pointLight.type = LightType.Point;
-        pointLight.color = flashColor;
-        pointLight.intensity = flashLightIntensity;
-        pointLight.range = flashLightRange;
-
-        yield return FadeAndDestroyFlash(pointLight, lightObj, flashDuration);
     }
 
     private IEnumerator FadeAndDestroyFlash(Light pointLight, GameObject targetObj, float duration)
@@ -201,23 +229,35 @@ public class Disparador : MonoBehaviour
         if (pointLight != null)
             pointLight.enabled = false;
 
-        Destroy(targetObj, 0.12f);
+        Destroy(targetObj, 0.18f);
     }
 
-    private Material GetDefaultFlashMaterial()
+    private Material GetFlashMaterial()
     {
-        if (_defaultFlashMaterial != null)
-            return _defaultFlashMaterial;
+        if (_flashMaterial != null)
+            return _flashMaterial;
 
-        Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
-        if (shader == null)
-            shader = Shader.Find("Particles/Standard Unlit");
-        if (shader == null)
-            shader = Shader.Find("Sprites/Default");
+        Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
+            ?? Shader.Find("Particles/Standard Unlit")
+            ?? Shader.Find("Sprites/Default");
 
-        _defaultFlashMaterial = new Material(shader);
-        _defaultFlashMaterial.SetColor("_BaseColor", flashColor);
-        _defaultFlashMaterial.SetColor("_Color", flashColor);
-        return _defaultFlashMaterial;
+        _flashMaterial = new Material(shader);
+        _flashMaterial.SetColor("_BaseColor", flashColor);
+        _flashMaterial.SetColor("_Color", flashColor);
+        return _flashMaterial;
+    }
+
+    private Material GetRayMaterial()
+    {
+        if (_rayMaterial != null)
+            return _rayMaterial;
+
+        Shader shader = Shader.Find("Universal Render Pipeline/Unlit")
+            ?? Shader.Find("Sprites/Default");
+
+        _rayMaterial = new Material(shader);
+        _rayMaterial.SetColor("_BaseColor", rayColor);
+        _rayMaterial.SetColor("_Color", rayColor);
+        return _rayMaterial;
     }
 }
