@@ -5,6 +5,7 @@ public class TestGun : MonoBehaviour
     private float _cont = 0f;
     
     [SerializeField] private ColumnTargetSpawner columnTargetSpawner;
+    [SerializeField] private AudioManager audioManager;
 
     private void Update()
     {
@@ -32,6 +33,9 @@ public class TestGun : MonoBehaviour
 
             if (hit.collider.CompareTag("Campana"))
             {
+                if (audioManager != null)
+                    audioManager.PlayCampana();
+
                 columnTargetSpawner.InitGame(hit.collider.gameObject);
             }
         }

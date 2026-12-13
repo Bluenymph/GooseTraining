@@ -7,6 +7,7 @@ public class Score : MonoBehaviour
     private int score;
     private int _score;
     [SerializeField] private TMP_Text scoreText;
+    [SerializeField] private AudioManager audioManager;
 
     private HashSet<Target> targets = new HashSet<Target>();
 
@@ -24,6 +25,16 @@ public class Score : MonoBehaviour
     {
         Debug.Log(points);
         score += points;
+
+        if (points > 0)
+        {
+            audioManager.PlayPuntos();
+        }
+        else if (points < 0)
+        {
+            audioManager.PlayFallo();
+        }
+
         UpdateUI();
     }
 
