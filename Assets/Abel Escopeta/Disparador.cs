@@ -21,7 +21,8 @@ public class Disparador : MonoBehaviour
     
     [SerializeField] private AudioSource shotSFX;
     [SerializeField] private AudioSource pickSFX;
-    
+    [SerializeField] private AudioManager audioManager;
+
 
     [Header("Dibujar Raycast (Debug)")]
     [SerializeField] private bool drawRaycast = true;
@@ -168,6 +169,9 @@ public class Disparador : MonoBehaviour
                 {
                     if (columnTargetSpawner == null)
                         columnTargetSpawner = FindFirstObjectByType<ColumnTargetSpawner>();
+
+                    if (audioManager != null)
+                        audioManager.PlayCampana();
 
                     if (columnTargetSpawner != null)
                         columnTargetSpawner.InitGame(hit.collider.gameObject);

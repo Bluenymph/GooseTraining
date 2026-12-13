@@ -37,6 +37,7 @@ public class ColumnTargetSpawner : MonoBehaviour
     private float _nextQuarterTime;
 
     [SerializeField] private Score scoreManager;
+    [SerializeField] private AudioManager audioManager;
 
     private void Start()
     {
@@ -59,6 +60,8 @@ public class ColumnTargetSpawner : MonoBehaviour
         _playing = true;
         _contTimer = 0f;
         _currentQuarter = 0;
+
+        audioManager.StartMusic();
     }
 
     private void Update()
